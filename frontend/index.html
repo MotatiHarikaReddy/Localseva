@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>localSeva — find trusted local help</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html"><span class="mark"></span>localSeva</a>
+      <nav>
+        <a href="#browse">Browse providers</a>
+        <a href="#auth">Login / Register</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow-tag">serving Hyderabad &amp; Vijayawada</span>
+        <h1>Finding a plumber shouldn't feel like a gamble.</h1>
+        <p>localSeva connects you with verified electricians, plumbers, tutors, and more in your
+          neighbourhood — with real ratings, instant WhatsApp updates, and no guesswork.</p>
+        <div style="display:flex; gap:12px; margin-top: 24px;">
+          <a href="#auth" class="btn btn-primary">Get started</a>
+          <a href="#browse" class="btn btn-outline">Browse providers</a>
+        </div>
+      </div>
+      <div class="hero-board">
+        <h3>Today on the board</h3>
+        <ul class="pin-list">
+          <li><span><span class="tag-cat">Electrician</span> · Gachibowli</span><span>★ 4.8</span></li>
+          <li><span><span class="tag-cat">Plumber</span> · Madhapur</span><span>★ 4.6</span></li>
+          <li><span><span class="tag-cat">Tutor</span> · Benz Circle</span><span>★ 4.9</span></li>
+          <li><span><span class="tag-cat">Carpenter</span> · Kukatpally</span><span>★ 4.5</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="container" id="browse" style="padding: 56px 24px;">
+    <h2>Browse verified providers</h2>
+    <p>Filter by what you need and where you are.</p>
+    <div class="sticker-row" id="categoryFilters"></div>
+    <div style="display:flex; gap: 10px; margin-bottom: 24px; max-width: 420px;">
+      <input type="text" id="cityFilter" placeholder="Filter by city (e.g. Hyderabad)" />
+      <button class="btn btn-teal btn-sm" onclick="loadProviders()">Search</button>
+    </div>
+    <div class="grid-3" id="providerResults"></div>
+  </section>
+
+  <section class="container" id="auth" style="padding: 20px 24px 80px;">
+    <div class="auth-shell" style="margin: 0 auto;">
+      <div class="auth-tabs">
+        <button id="tabLogin" class="active" onclick="switchTab('login')">Login</button>
+        <button id="tabRegister" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="loginEmail" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Log in</button>
+        <div class="error-text hidden" id="loginError"></div>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <div class="role-toggle">
+          <label><input type="radio" name="role" value="customer" checked onchange="toggleProviderFields()" /><span>I need a service</span></label>
+          <label><input type="radio" name="role" value="provider" onchange="toggleProviderFields()" /><span>I provide a service</span></label>
+        </div>
+        <div class="form-group">
+          <label>Full name</label>
+          <input type="text" id="regName" required />
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="regEmail" required />
+        </div>
+        <div class="form-group">
+          <label>WhatsApp number (with country code, e.g. +919618882927)</label>
+          <input type="text" id="regPhone" placeholder="+91XXXXXXXXXX" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="regPassword" minlength="6" required />
+        </div>
+
+        <div id="providerFields" class="hidden">
+          <div class="form-group">
+            <label>Service category</label>
+            <select id="regCategory">
+              <option>Electrician</option>
+              <option>Plumber</option>
+              <option>Carpenter</option>
+              <option>Painter</option>
+              <option>Tutor</option>
+              <option>Beautician</option>
+              <option>AC Repair</option>
+              <option>Cleaning</option>
+              <option>Appliance Repair</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" id="regCity" placeholder="Hyderabad" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Create account</button>
+        <div class="error-text hidden" id="registerError"></div>
+      </form>
+    </div>
+  </section>
+
+  <div class="footer-note">localSeva — a hackathon prototype bridging customers and local service providers.</div>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const CATEGORIES = ['Electrician', 'Plumber', 'Carpenter', 'Painter', 'Tutor', 'Beautician', 'AC Repair', 'Cleaning', 'Appliance Repair', 'Other'];
+    let activeCategory = '';
+
+    function renderCategoryFilters() {
+      const el = document.getElementById('categoryFilters');
+      el.innerHTML = CATEGORIES.map(
+        (c) => `<span class="sticker ${c === activeCategory ? 'active' : ''}" onclick="setCategory('${c}')">${c}</span>`
+      ).join('');
+    }
+
+    function setCategory(cat) {
+      activeCategory = activeCategory === cat ? '' : cat;
+      renderCategoryFilters();
+      loadProviders();
+    }
+
+    async function loadProviders() {
+      const city = document.getElementById('cityFilter').value.trim();
+      const params = new URLSearchParams();
+      if (activeCategory) params.set('category', activeCategory);
+      if (city) params.set('city', city);
+
+      const resultsEl = document.getElementById('providerResults');
+      resultsEl.innerHTML = '<p>Loading…</p>';
+      try {
+        const { providers } = await apiRequest(`/customer/providers?${params.toString()}`);
+        if (!providers.length) {
+          resultsEl.innerHTML = '<div class="empty-state">No providers match yet — try a different filter, or check back soon.</div>';
+          return;
+        }
+        resultsEl.innerHTML = providers
+          .map(
+            (p) => `
+          <div class="card provider-card">
+            <div class="top-row">
+              <div>
+                <h3>${p.user.name}</h3>
+                <div class="meta-line">${p.serviceCategory} · ${p.location.city}${p.location.area ? ', ' + p.location.area : ''}</div>
+              </div>
+              ${p.isVerified ? '<span class="verified-pill">Verified</span>' : ''}
+            </div>
+            <div class="meta-line">${p.isAvailable ? '<span class="available-dot"></span>Available now' : 'Currently unavailable'}</div>
+            <div style="display:flex; justify-content: space-between; align-items:center;">
+              <span class="rating-pill">★ ${p.avgRating || 'New'} ${p.totalReviews ? `(${p.totalReviews})` : ''}</span>
+              <span class="meta-line">₹${p.priceRange.min}–${p.priceRange.max}</span>
+            </div>
+          </div>`
+          )
+          .join('');
+      } catch (err) {
+        resultsEl.innerHTML = `<div class="empty-state">Couldn't load providers: ${err.message}. Is the backend running?</div>`;
+      }
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+      document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+    }
+
+    function toggleProviderFields() {
+      const role = document.querySelector('input[name="role"]:checked').value;
+      document.getElementById('providerFields').classList.toggle('hidden', role !== 'provider');
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      try {
+        const { token, user } = await apiRequest('/auth/login', {
+          method: 'POST',
+          body: {
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value,
+          },
+        });
+        saveSession(token, user);
+        if (user.role === 'admin') window.location.href = 'pages/admin.html';
+        else if (user.role === 'provider') window.location.href = 'pages/provider.html';
+        else window.location.href = 'pages/customer.html';
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('registerError');
+      errEl.classList.add('hidden');
+      const role = document.querySelector('input[name="role"]:checked').value;
+
+      const body = {
+        name: document.getElementById('regName').value,
+        email: document.getElementById('regEmail').value,
+        phone: document.getElementById('regPhone').value,
+        password: document.getElementById('regPassword').value,
+        role,
+      };
+      if (role === 'provider') {
+        body.serviceCategory = document.getElementById('regCategory').value;
+        body.city = document.getElementById('regCity').value;
+      }
+
+      try {
+        const { token, user } = await apiRequest('/auth/register', { method: 'POST', body });
+        saveSession(token, user);
+        if (user.role === 'provider') window.location.href = 'pages/provider.html';
+        else window.location.href = 'pages/customer.html';
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    renderCategoryFilters();
+    loadProviders();
+  </script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My requests — localSeva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="mark"></span>localSeva</a>
+      <nav style="display:flex; align-items:center; gap: 14px;">
+        <span class="badge-role">Customer</span>
+        <a href="#" onclick="logout()">Log out</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="dash-header">
+      <h2 id="welcomeMsg">Welcome back</h2>
+      <p>Browse providers, send a request, and track status here. You'll also get a WhatsApp message the moment a provider responds.</p>
+    </div>
+
+    <h3>Find a provider</h3>
+    <div class="sticker-row" id="categoryFilters"></div>
+    <div style="display:flex; gap: 10px; margin-bottom: 24px; max-width: 420px;">
+      <input type="text" id="cityFilter" placeholder="City" />
+      <button class="btn btn-teal btn-sm" onclick="loadProviders()">Search</button>
+    </div>
+    <div class="grid-3" id="providerResults" style="margin-bottom: 48px;"></div>
+
+    <h3>My requests</h3>
+    <div id="myRequests"></div>
+  </div>
+
+  <!-- Request modal -->
+  <div id="requestModal" class="hidden" style="position:fixed; inset:0; background:rgba(21,48,43,0.5); display:flex; align-items:center; justify-content:center; z-index:50;">
+    <div class="card" style="max-width: 420px; width: 90%;">
+      <h3 id="requestModalTitle">Send a request</h3>
+      <form onsubmit="submitRequest(event)">
+        <input type="hidden" id="requestProviderId" />
+        <div class="form-group">
+          <label>Describe what you need</label>
+          <textarea id="requestDescription" rows="3" required></textarea>
+        </div>
+        <div class="form-group">
+          <label>Preferred date (optional)</label>
+          <input type="date" id="requestDate" />
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="btn btn-outline" onclick="closeRequestModal()" style="flex:1;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="flex:1;">Send request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Review modal -->
+  <div id="reviewModal" class="hidden" style="position:fixed; inset:0; background:rgba(21,48,43,0.5); display:flex; align-items:center; justify-content:center; z-index:50;">
+    <div class="card" style="max-width: 420px; width: 90%;">
+      <h3>Rate your experience</h3>
+      <form onsubmit="submitReview(event)">
+        <input type="hidden" id="reviewRequestId" />
+        <div class="form-group">
+          <label>Rating</label>
+          <select id="reviewRating" required>
+            <option value="5">★★★★★ Excellent</option>
+            <option value="4">★★★★ Good</option>
+            <option value="3">★★★ Okay</option>
+            <option value="2">★★ Poor</option>
+            <option value="1">★ Very poor</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Comment (optional)</label>
+          <textarea id="reviewComment" rows="3"></textarea>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="btn btn-outline" onclick="closeReviewModal()" style="flex:1;">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="flex:1;">Submit rating</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    const user = requireRole('customer');
+    if (user) document.getElementById('welcomeMsg').textContent = `Welcome back, ${user.name}`;
+
+    const CATEGORIES = ['Electrician', 'Plumber', 'Carpenter', 'Painter', 'Tutor', 'Beautician', 'AC Repair', 'Cleaning', 'Appliance Repair', 'Other'];
+    let activeCategory = '';
+
+    function renderCategoryFilters() {
+      document.getElementById('categoryFilters').innerHTML = CATEGORIES.map(
+        (c) => `<span class="sticker ${c === activeCategory ? 'active' : ''}" onclick="setCategory('${c}')">${c}</span>`
+      ).join('');
+    }
+    function setCategory(cat) {
+      activeCategory = activeCategory === cat ? '' : cat;
+      renderCategoryFilters();
+      loadProviders();
+    }
+
+    async function loadProviders() {
+      const city = document.getElementById('cityFilter').value.trim();
+      const params = new URLSearchParams();
+      if (activeCategory) params.set('category', activeCategory);
+      if (city) params.set('city', city);
+      const resultsEl = document.getElementById('providerResults');
+      resultsEl.innerHTML = '<p>Loading…</p>';
+      try {
+        const { providers } = await apiRequest(`/customer/providers?${params.toString()}`);
+        if (!providers.length) {
+          resultsEl.innerHTML = '<div class="empty-state">No providers match this filter yet.</div>';
+          return;
+        }
+        resultsEl.innerHTML = providers
+          .map(
+            (p) => `
+          <div class="card provider-card">
+            <div class="top-row">
+              <div>
+                <h3>${p.user.name}</h3>
+                <div class="meta-line">${p.serviceCategory} · ${p.location.city}</div>
+              </div>
+              ${p.isVerified ? '<span class="verified-pill">Verified</span>' : ''}
+            </div>
+            <div class="meta-line">${p.bio || ''}</div>
+            <div style="display:flex; justify-content: space-between; align-items:center;">
+              <span class="rating-pill">★ ${p.avgRating || 'New'}</span>
+              <span class="meta-line">₹${p.priceRange.min}–${p.priceRange.max}</span>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openRequestModal('${p._id}', '${p.user.name.replace(/'/g, "")}')">Send request</button>
+          </div>`
+          )
+          .join('');
+      } catch (err) {
+        resultsEl.innerHTML = `<div class="empty-state">Couldn't load providers: ${err.message}</div>`;
+      }
+    }
+
+    function openRequestModal(providerId, name) {
+      document.getElementById('requestProviderId').value = providerId;
+      document.getElementById('requestModalTitle').textContent = `Send a request to ${name}`;
+      document.getElementById('requestModal').classList.remove('hidden');
+    }
+    function closeRequestModal() {
+      document.getElementById('requestModal').classList.add('hidden');
+    }
+
+    async function submitRequest(e) {
+      e.preventDefault();
+      try {
+        await apiRequest('/customer/requests', {
+          method: 'POST',
+          auth: true,
+          body: {
+            providerId: document.getElementById('requestProviderId').value,
+            description: document.getElementById('requestDescription').value,
+            preferredDate: document.getElementById('requestDate').value || undefined,
+          },
+        });
+        closeRequestModal();
+        showToast('Request sent!', 'success');
+        loadMyRequests();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadMyRequests() {
+      const el = document.getElementById('myRequests');
+      el.innerHTML = '<p>Loading…</p>';
+      try {
+        const { requests } = await apiRequest('/customer/requests', { auth: true });
+        if (!requests.length) {
+          el.innerHTML = '<div class="empty-state">No requests yet — send one to a provider above.</div>';
+          return;
+        }
+        el.innerHTML = requests
+          .map(
+            (r) => `
+          <div class="card" style="margin-bottom: 12px; display:flex; justify-content:space-between; align-items:center; gap: 16px;">
+            <div>
+              <strong>${r.provider.user.name}</strong> · ${r.provider.serviceCategory}
+              <div class="meta-line">${r.description}</div>
+            </div>
+            <div style="text-align:right;">
+              <span class="status-pill status-${r.status}">${r.status}</span>
+              ${r.status === 'completed' ? `<div style="margin-top:8px;"><button class="btn btn-sm btn-outline" onclick="openReviewModal('${r._id}')">Rate</button></div>` : ''}
+            </div>
+          </div>`
+          )
+          .join('');
+      } catch (err) {
+        el.innerHTML = `<div class="empty-state">Couldn't load requests: ${err.message}</div>`;
+      }
+    }
+
+    function openReviewModal(requestId) {
+      document.getElementById('reviewRequestId').value = requestId;
+      document.getElementById('reviewModal').classList.remove('hidden');
+    }
+    function closeReviewModal() {
+      document.getElementById('reviewModal').classList.add('hidden');
+    }
+
+    async function submitReview(e) {
+      e.preventDefault();
+      try {
+        await apiRequest('/customer/reviews', {
+          method: 'POST',
+          auth: true,
+          body: {
+            requestId: document.getElementById('reviewRequestId').value,
+            rating: parseInt(document.getElementById('reviewRating').value, 10),
+            comment: document.getElementById('reviewComment').value,
+          },
+        });
+        closeReviewModal();
+        showToast('Thanks for your rating!', 'success');
+        loadMyRequests();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    renderCategoryFilters();
+    loadProviders();
+    loadMyRequests();
+  </script>
+</body>
+</html>

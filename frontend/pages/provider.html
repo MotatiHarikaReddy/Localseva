@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Provider dashboard — localSeva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="mark"></span>localSeva</a>
+      <nav style="display:flex; align-items:center; gap: 14px;">
+        <span class="badge-role">Provider</span>
+        <a href="#" onclick="logout()">Log out</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="dash-header">
+      <h2 id="welcomeMsg">Welcome back</h2>
+      <p>Accept or decline incoming requests — the customer gets a WhatsApp message the instant you respond.</p>
+    </div>
+
+    <div class="stat-row" id="statRow"></div>
+
+    <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 16px;">
+      <h3 style="margin:0;">Incoming requests</h3>
+      <div>
+        <span class="sticker" id="availToggleLabel" onclick="toggleAvailability()">Loading…</span>
+      </div>
+    </div>
+    <div id="requestsList"></div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    const user = requireRole('provider');
+    if (user) document.getElementById('welcomeMsg').textContent = `Welcome back, ${user.name}`;
+
+    let providerProfile = null;
+
+    async function loadProfile() {
+      try {
+        const { provider } = await apiRequest('/provider/me', { auth: true });
+        providerProfile = provider;
+        renderStats(provider);
+        renderAvailToggle(provider);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function renderStats(p) {
+      document.getElementById('statRow').innerHTML = `
+        <div class="stat-box"><span class="num">${p.totalJobsCompleted}</span><span class="label">Jobs completed</span></div>
+        <div class="stat-box"><span class="num">${p.avgRating || '—'}</span><span class="label">Average rating</span></div>
+        <div class="stat-box"><span class="num">${p.totalReviews}</span><span class="label">Reviews</span></div>
+        <div class="stat-box"><span class="num">${p.isVerified ? 'Yes' : 'Pending'}</span><span class="label">Verified status</span></div>
+      `;
+    }
+
+    function renderAvailToggle(p) {
+      const el = document.getElementById('availToggleLabel');
+      el.textContent = p.isAvailable ? '🟢 Available now (tap to pause)' : '⚪ Unavailable (tap to go live)';
+      el.classList.toggle('active', p.isAvailable);
+    }
+
+    async function toggleAvailability() {
+      try {
+        const { provider } = await apiRequest('/provider/me', {
+          method: 'PUT',
+          auth: true,
+          body: { isAvailable: !providerProfile.isAvailable },
+        });
+        providerProfile = provider;
+        renderAvailToggle(provider);
+        showToast(`You're now ${provider.isAvailable ? 'available' : 'unavailable'}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadRequests() {
+      const el = document.getElementById('requestsList');
+      el.innerHTML = '<p>Loading…</p>';
+      try {
+        const { requests } = await apiRequest('/provider/requests', { auth: true });
+        if (!requests.length) {
+          el.innerHTML = '<div class="empty-state">No requests yet. They\'ll show up here as customers reach out.</div>';
+          return;
+        }
+        el.innerHTML = requests
+          .map((r) => {
+            let actions = '';
+            if (r.status === 'pending') {
+              actions = `
+                <button class="btn btn-sm btn-teal" onclick="updateStatus('${r._id}', 'accepted')">Accept</button>
+                <button class="btn btn-sm btn-danger" onclick="updateStatus('${r._id}', 'rejected')">Reject</button>`;
+            } else if (r.status === 'accepted') {
+              actions = `<button class="btn btn-sm btn-primary" onclick="updateStatus('${r._id}', 'completed')">Mark completed</button>`;
+            }
+            return `
+            <div class="card" style="margin-bottom: 12px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap: wrap;">
+              <div>
+                <strong>${r.customer.name}</strong> · ${r.customer.phone}
+                <div class="meta-line">${r.description}</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span class="status-pill status-${r.status}">${r.status}</span>
+                ${actions}
+              </div>
+            </div>`;
+          })
+          .join('');
+      } catch (err) {
+        el.innerHTML = `<div class="empty-state">Couldn't load requests: ${err.message}</div>`;
+      }
+    }
+
+    async function updateStatus(requestId, status) {
+      try {
+        await apiRequest(`/provider/requests/${requestId}/status`, {
+          method: 'PATCH',
+          auth: true,
+          body: { status },
+        });
+        showToast(`Marked as ${status} — customer notified on WhatsApp`, 'success');
+        loadRequests();
+        loadProfile();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadProfile();
+    loadRequests();
+  </script>
+</body>
+</html>

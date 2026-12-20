@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — localSeva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html"><span class="mark"></span>localSeva</a>
+      <nav style="display:flex; align-items:center; gap: 14px;">
+        <span class="badge-role">Admin</span>
+        <a href="#" onclick="logout()">Log out</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="dash-header">
+      <h2>Platform overview</h2>
+      <p>Verify new providers, moderate accounts, and keep an eye on activity across localSeva.</p>
+    </div>
+
+    <div class="stat-row" id="statRow"></div>
+
+    <h3>Providers awaiting verification</h3>
+    <div id="pendingProviders" style="margin-bottom: 40px;"></div>
+
+    <h3>All users</h3>
+    <div id="allUsers"></div>
+  </div>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    requireRole('admin');
+
+    async function loadStats() {
+      try {
+        const { stats } = await apiRequest('/admin/stats', { auth: true });
+        document.getElementById('statRow').innerHTML = `
+          <div class="stat-box"><span class="num">${stats.totalUsers}</span><span class="label">Total users</span></div>
+          <div class="stat-box"><span class="num">${stats.totalProviders}</span><span class="label">Providers (${stats.verifiedProviders} verified)</span></div>
+          <div class="stat-box"><span class="num">${stats.totalRequests}</span><span class="label">Total requests</span></div>
+          <div class="stat-box"><span class="num">${stats.completedRequests}</span><span class="label">Completed jobs</span></div>
+        `;
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadPendingProviders() {
+      const el = document.getElementById('pendingProviders');
+      el.innerHTML = '<p>Loading…</p>';
+      try {
+        const { providers } = await apiRequest('/admin/providers?verified=false', { auth: true });
+        if (!providers.length) {
+          el.innerHTML = '<div class="empty-state">No providers waiting on verification right now.</div>';
+          return;
+        }
+        el.innerHTML = providers
+          .map(
+            (p) => `
+          <div class="card" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div>
+              <strong>${p.user.name}</strong> · ${p.serviceCategory} · ${p.location.city}
+              <div class="meta-line">${p.user.email} · ${p.user.phone}</div>
+            </div>
+            <button class="btn btn-sm btn-teal" onclick="verifyProvider('${p._id}')">Verify</button>
+          </div>`
+          )
+          .join('');
+      } catch (err) {
+        el.innerHTML = `<div class="empty-state">Couldn't load: ${err.message}</div>`;
+      }
+    }
+
+    async function verifyProvider(id) {
+      try {
+        await apiRequest(`/admin/providers/${id}/verify`, { method: 'PATCH', auth: true, body: { isVerified: true } });
+        showToast('Provider verified', 'success');
+        loadPendingProviders();
+        loadStats();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadAllUsers() {
+      const el = document.getElementById('allUsers');
+      el.innerHTML = '<p>Loading…</p>';
+      try {
+        const { users } = await apiRequest('/admin/users', { auth: true });
+        el.innerHTML = users
+          .map(
+            (u) => `
+          <div class="card" style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div>
+              <strong>${u.name}</strong> <span class="meta-line">(${u.role})</span>
+              <div class="meta-line">${u.email} · ${u.phone}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="status-pill ${u.isActive ? 'status-accepted' : 'status-rejected'}">${u.isActive ? 'active' : 'deactivated'}</span>
+              <button class="btn btn-sm btn-outline" onclick="toggleUser('${u._id}', ${!u.isActive})">${u.isActive ? 'Deactivate' : 'Reactivate'}</button>
+            </div>
+          </div>`
+          )
+          .join('');
+      } catch (err) {
+        el.innerHTML = `<div class="empty-state">Couldn't load: ${err.message}</div>`;
+      }
+    }
+
+    async function toggleUser(id, isActive) {
+      try {
+        await apiRequest(`/admin/users/${id}/deactivate`, { method: 'PATCH', auth: true, body: { isActive } });
+        showToast('Updated', 'success');
+        loadAllUsers();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadStats();
+    loadPendingProviders();
+    loadAllUsers();
+  </script>
+</body>
+</html>
